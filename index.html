@@ -116,6 +116,11 @@ form input[type=text],form input[type=date],form input[type=number],form select,
 .mechip{display:inline-flex;align-items:center;gap:6px;background:var(--pr);color:#fff;border-radius:18px;padding:8px 14px;font-weight:800}
 .err{color:var(--bad);font-size:13px;margin-top:4px}
 .nm{font-size:13.5px;font-weight:600;color:#334155;margin-top:4px;line-height:1.35}
+.ddl{margin-top:6px;background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:6px;max-height:340px;overflow-y:auto;box-shadow:0 6px 18px rgba(15,42,74,.08)}
+.ddl .seg{margin:4px 0 8px}.ddl .srch{margin-bottom:8px}
+.ddi{padding:12px;border-radius:8px;font-size:15px}.ddi+.ddi{border-top:1px solid var(--ln)}
+.ddi.sel{background:#eef3fb;font-weight:700}.ddi.free{color:var(--ac);font-weight:700}
+.dd .picked b{font-weight:700}
 </style></head><body>
 <div id="splash"><div class="logo"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z"/><path d="M9 14.5a3 3 0 0 0 3 3"/></svg></div>
 <h1>서울시 상수도 작업배치</h1><p>국토측량사업부</p><div class="bar"><i></i></div></div>
@@ -293,33 +298,74 @@ function pickedHtml(){
   var j = jobByLabel(pick.label) || { o: pick.o, no: pick.no, loc: '' };
   return '<span class="of ' + ocls(j.o) + '">' + esc(j.o) + '</span><b>' + esc(j.no) + '</b><span style="color:var(--mu);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(j.name || j.loc || '') + '</span><span class="chev">›</span>';
 }
-function openPicker(allowNew){
-  $('sheet').innerHTML = '<div class="grab"></div><b style="font-size:16px">공사 선택</b>' +
-    '<div class="seg" id="pseg">' + ['전체'].concat(D.offices).map(function(o){ return '<button data-o="' + esc(o) + '"' + (o === pickOff ? ' class="on"' : '') + '>' + esc(o) + '</button>'; }).join('') + '</div>' +
-    '<input class="srch" id="pq" placeholder="지시번호·위치·소장으로 찾기">' +
-    (allowNew ? '<div class="newj" onclick="pickNew()">+ 새 공사 등록 (목록에 없음)</div>' : '') + '<div class="jl" id="plist"></div>' +
-    '<div class="btns" style="margin-top:12px"><button class="btn g" onclick="closeM()">닫기</button></div>';
-  $('modal').className = 'modal';
-  Array.prototype.forEach.call(document.querySelectorAll('#pseg button'), function(b){ b.onclick = function(){ pickOff = b.getAttribute('data-o');
-    Array.prototype.forEach.call(document.querySelectorAll('#pseg button'), function(x){ x.className = x === b ? 'on' : ''; }); drawPick(); }; });
-  $('pq').oninput = drawPick; drawPick();
+/* 공사 선택: 칸 바로 아래로 펼쳐지는 목록 (일정 알리기 jp, 실적 입력 rp) */
+var JP = {};
+function jobField(k, allowNew, ph){
+  JP[k] = { allowNew: allowNew, ph: ph, off: '전체' };
+  return '<div class="picked" id="' + k + 'Picked" onclick="togJob(\'' + k + '\')">' + pickedHtml(k) + '</div><div class="ddl hide" id="' + k + 'Panel"></div>';
 }
-function drawPick(){
-  var q = ($('pq').value || '').trim().toLowerCase(), h = '';
+function curPick(k){ return k === 'jp' ? pick : rpick; }
+function pickedHtml(k){
+  k = k || 'jp'; var p = curPick(k);
+  if (p.isNew) return '<span class="of">새 공사</span><b>새 공사 직접 입력</b><span class="chev">▾</span>';
+  if (!p.label) return '<span class="ph">' + ((JP[k] && JP[k].ph) || '공사를 선택하세요') + '</span><span class="chev">▾</span>';
+  var j = jobByLabel(p.label) || { o: p.o, no: p.no, loc: '' };
+  return '<span class="of ' + ocls(j.o) + '">' + esc(j.o) + '</span><b>' + esc(j.no) + '</b><span style="color:var(--mu);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(j.name || j.loc || '') + '</span><span class="chev">▾</span>';
+}
+function closeDD(except){ Array.prototype.forEach.call(document.querySelectorAll('.ddl'), function(el){ if (el.id !== except) el.className = 'ddl hide'; }); }
+function togJob(k){
+  var P = $(k + 'Panel'); if (!P) return;
+  if (P.className.indexOf('hide') < 0) { P.className = 'ddl hide'; return; }
+  closeDD(k + 'Panel');
+  P.innerHTML = (JP[k].allowNew ? '<div class="ddi free" onclick="pickNew(\'' + k + '\')">✏️ 새 공사 직접 입력 (목록에 없음)</div>' : '') +
+    '<div class="seg" id="' + k + 'Seg">' + ['전체'].concat(D.offices).map(function(o){ return '<button type="button" data-o="' + esc(o) + '"' + (o === JP[k].off ? ' class="on"' : '') + '>' + esc(o) + '</button>'; }).join('') + '</div>' +
+    '<input class="srch" id="' + k + 'Q" placeholder="지시번호·공사명·위치·소장으로 찾기"><div class="jl" id="' + k + 'List"></div>';
+  P.className = 'ddl';
+  Array.prototype.forEach.call(document.querySelectorAll('#' + k + 'Seg button'), function(b){ b.onclick = function(){ JP[k].off = b.getAttribute('data-o');
+    Array.prototype.forEach.call(document.querySelectorAll('#' + k + 'Seg button'), function(x){ x.className = x === b ? 'on' : ''; }); drawPick(k); }; });
+  $(k + 'Q').oninput = function(){ drawPick(k); }; drawPick(k);
+}
+function drawPick(k){
+  var q = ($(k + 'Q').value || '').trim().toLowerCase(), h = '', p = curPick(k);
   D.offices.forEach(function(o){
-    if (pickOff !== '전체' && pickOff !== o) return;
+    if (JP[k].off !== '전체' && JP[k].off !== o) return;
     var js = D.jobs.filter(function(j){ return j.o === o && (!q || (j.no + ' ' + (j.name || '') + ' ' + (j.loc || '') + ' ' + (j.boss || '') + ' ' + (j.tel || '') + ' ' + (j.w || '')).toLowerCase().indexOf(q) >= 0); })
       .sort(function(a, b){ return a.no.localeCompare(b.no, 'ko', { numeric: true }); });
     if (!js.length) return;
     h += '<div class="gh">' + esc(o) + ' · ' + js.length + '건</div>';
     js.forEach(function(j){ var i = D.jobs.indexOf(j);
-      h += '<div class="ji' + (pick.label === j.label ? ' sel' : '') + '" onclick="pickJob(' + i + ')"><span class="of ' + ocls(j.o) + '">' + esc(j.o) + '</span><div class="tx"><b>' + esc(j.no) + '</b><div>' +
-        esc([j.name, j.loc, j.boss ? '소장 ' + j.boss : '', j.w ? '담당 ' + j.w : ''].filter(Boolean).join(' · ') || '정보 없음') + '</div></div></div>'; });
+      h += '<div class="ji' + (p.label === j.label ? ' sel' : '') + '" onclick="pickJob(\'' + k + '\',' + i + ')"><span class="of ' + ocls(j.o) + '">' + esc(j.o) + '</span><div class="tx"><b>' + esc(j.no) + '</b><div>' +
+        esc([j.name, j.loc, j.boss ? '소장 ' + j.boss : ''].filter(Boolean).join(' · ') || '정보 없음') + '</div></div></div>'; });
   });
-  $('plist').innerHTML = h || '<div class="empty">찾는 공사가 없어요</div>';
+  $(k + 'List').innerHTML = h || '<div class="empty">찾는 공사가 없어요</div>';
 }
-function pickJob(i){ var j = D.jobs[i]; pick = { label: j.label, o: j.o, no: j.no, isNew: false }; closeM(); $('jobPicked').innerHTML = pickedHtml(); updSch(); }
-function pickNew(){ pick = { label: D.newJob, o: '', no: '', isNew: true }; closeM(); $('jobPicked').innerHTML = pickedHtml(); updSch(); }
+function setPick(k, v){ if (k === 'jp') pick = v; else { rpick = v; if ($('rjob')) $('rjob').value = v.label; }
+  $(k + 'Panel').className = 'ddl hide'; $(k + 'Picked').innerHTML = pickedHtml(k); if (k === 'jp') updSch(); }
+function pickJob(k, i){ var j = D.jobs[i]; setPick(k, { label: j.label, o: j.o, no: j.no, isNew: false }); }
+function pickNew(k){ setPick(k, { label: D.newJob, o: '', no: '', isNew: true }); setTimeout(function(){ var n = $('nNo'); if (n) n.focus(); }, 30); }
+var rpick = { label: '', o: '', no: '', isNew: false };
+/* 간단한 선택 칸: 아래로 펼쳐지는 목록, free면 맨 위에 직접 입력 */
+var DDS = {};
+function dd(id, opts, cfg){
+  cfg = cfg || {}; DDS[id] = { opts: opts, cfg: cfg };
+  var v = cfg.value != null ? cfg.value : (cfg.free ? '' : (opts[0] || ''));
+  return '<div class="dd"><input type="hidden" id="' + id + '" value="' + esc(v) + '"><div class="picked" id="' + id + 'V" onclick="togDD(\'' + id + '\')">' + ddLabel(id, v) + '</div>' +
+    '<div class="ddl hide" id="' + id + 'L"></div>' + (cfg.free ? '<input type="text" class="hide" id="' + id + 'In" placeholder="' + esc(cfg.freePh || '직접 입력') + '" style="margin-top:6px">' : '') + '</div>';
+}
+function ddLabel(id, v){ var c = DDS[id].cfg; return (v ? '<b>' + esc(v) + '</b>' : '<span class="ph">' + esc(c.ph || '선택하세요') + '</span>') + '<span class="chev">▾</span>'; }
+function togDD(id){
+  var L = $(id + 'L'); if (L.className.indexOf('hide') < 0) { L.className = 'ddl hide'; return; }
+  closeDD(id + 'L');
+  var o = DDS[id], cur = $(id).value, h = o.cfg.free ? '<div class="ddi free" onclick="ddFree(\'' + id + '\')">✏️ 직접 입력</div>' : '';
+  o.opts.forEach(function(x, i){ h += '<div class="ddi' + (x === cur ? ' sel' : '') + '" onclick="ddPick(\'' + id + '\',' + i + ')">' + esc(x) + '</div>'; });
+  if (!o.opts.length && !o.cfg.free) h += '<div class="empty">목록이 비어 있어요</div>';
+  L.innerHTML = h; L.className = 'ddl';
+}
+function ddSet(id, v){ $(id).value = v; $(id + 'V').innerHTML = ddLabel(id, v); $(id + 'L').className = 'ddl hide'; var f = DDS[id].cfg.on; if (f) f(v); }
+function ddPick(id, i){ var In = $(id + 'In'); if (In) In.className = 'hide'; ddSet(id, DDS[id].opts[i]); }
+function ddFree(id){ var In = $(id + 'In'); $(id + 'L').className = 'ddl hide'; In.className = ''; In.value = '';
+  $(id).value = ''; $(id + 'V').innerHTML = '<span class="ph">아래 칸에 직접 입력하세요</span><span class="chev">▾</span>';
+  In.oninput = function(){ $(id).value = In.value.trim(); }; In.focus(); }
 function renderSch(){
   var x = editX;
   pick = { label: '', o: '', no: '', isNew: false };
@@ -328,11 +374,11 @@ function renderSch(){
   var cur = x ? (x.sh || '주') : '주';
   function seg(v){ return '<label><input type="radio" name="sh" value="' + v + '"' + (cur === v ? ' checked' : '') + '><span>' + shL(v) + '</span></label>'; }
   return '<form onsubmit="return false">' + (x ? '<div class="sum" style="margin-bottom:14px"><div><small>일정 수정</small><div style="font-weight:800">' + dlabel(x.d) + ' · ' + esc(x.o) + ' ' + esc(x.no) + ' · ' + shL(x.sh) + '</div></div></div>' : '<div class="lead">새 공사가 생겼거나, 담당 공사 일정·작업자가 정해지면 알려주세요.</div>') +
-    '<div class="f"><label class="t">구분</label><select id="type"><option>공사 일정</option>' + D.etcTypes.map(function(t){ return '<option>' + esc(t) + '</option>'; }).join('') + '</select></div>' +
-    '<div id="jobbox"><div class="f"><label class="t">공사</label><div class="picked" id="jobPicked" onclick="openPicker(' + (x ? 'false' : 'true') + ')">' + pickedHtml() + '</div></div>' +
-    '<div id="newbox" class="box hide"><div class="f"><label class="t">사업소</label><select id="nOff">' + D.offices.map(function(o){ return '<option>' + esc(o) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="f"><label class="t">구분</label>' + dd('type', ['공사 일정'].concat(D.etcTypes), { on: updSch }) + '</div>' +
+    '<div id="jobbox"><div class="f"><label class="t">공사</label>' + jobField('jp', !x, '공사를 선택하세요') + '</div>' +
+    '<div id="newbox" class="box hide"><div class="f"><label class="t">사업소</label>' + dd('nOff', D.offices) + '</div>' +
     '<div class="f"><label class="t">지시번호</label><input type="text" id="nNo"></div><div class="f"><label class="t">공사명</label><input type="text" id="nName" placeholder="예) 천호동 상수도관 교체공사"></div><div class="f"><label class="t">공사 위치</label><input type="text" id="nLoc" placeholder="예) 강동구 천호동 123"></div>' +
-    '<div class="f"><label class="t">소장 (목록에서 고르거나 직접 입력)</label><input type="text" id="nBoss" list="bossList" autocomplete="off"><datalist id="bossList">' + (D.bosses || []).map(function(b){ return '<option value="' + esc(b.name) + '">' + esc(b.tel || '') + '</option>'; }).join('') + '</datalist></div>' +
+    '<div class="f"><label class="t">소장</label>' + dd('nBoss', (D.bosses || []).map(function(b){ return b.name; }), { free: true, ph: '소장을 선택하세요', freePh: '소장 이름', on: bossTel }) + '</div>' +
     '<div class="f"><label class="t">소장 전화번호</label><input type="text" id="nTel" inputmode="tel"></div></div></div>' +
     '<div class="f"><label class="t">작업일</label><input type="date" id="d1" value="' + (x ? x.d : D.today) + '"></div>' +
     '<div class="f"><label class="t">마지막 작업일 (여러 날이면)</label><input type="date" id="d2"></div>' +
@@ -343,8 +389,8 @@ function renderSch(){
 }
 function updSch(){ var t = $('type'); if (!t) return; var isJob = t.value === '공사 일정';
   $('jobbox').className = isJob ? '' : 'hide'; $('shbox').className = isJob ? 'f' : 'hide'; $('newbox').className = isJob && pick.isNew ? 'box' : 'box hide'; }
-function bindSch(){ $('type').onchange = updSch; updSch();
-  $('nBoss').oninput = function(){ var b = (D.bosses || []).filter(function(b){ return b.name === $('nBoss').value.trim(); })[0]; if (b && b.tel && !$('nTel').value) $('nTel').value = b.tel; }; }
+function bindSch(){ updSch(); }
+function bossTel(v){ var b = (D.bosses || []).filter(function(b){ return b.name === v; })[0]; if (b && b.tel) $('nTel').value = b.tel; }
 function ferr(t){ $('ferr').textContent = t; return false; }
 function saveSch(){
   var o = { type: $('type').value, job: pick.label, start: $('d1').value, end: $('d2').value,
@@ -390,8 +436,9 @@ function bindSearch(){ var i = $('sq'); i.focus(); i.setSelectionRange(i.value.l
     var q = sq.trim().toLowerCase(); if (!q) return;
     stimer = setTimeout(function(){ call('webSearch', q).then(function(r){ r.q = q; sres = r; if (view === 'search' && sq.trim().toLowerCase() === q) { CARDS = []; $('sres').innerHTML = searchHtml(); } }, function(){}); }, 350); }; }
 function renderRes(){
+  rpick = { label: '', o: '', no: '', isNew: false };
   return '<form onsubmit="return false"><div class="lead">작업한 날 공사와 물량을 적어주세요.</div>' +
-    '<div class="f"><label class="t">공사</label><select id="rjob"><option value="">공사를 선택하세요</option>' + D.offices.map(function(o){ return '<optgroup label="' + esc(o) + '">' + D.jobs.filter(function(j){ return j.o === o; }).sort(function(a, b){ return a.no.localeCompare(b.no, 'ko', { numeric: true }); }).map(function(j){ return '<option value="' + esc(j.label) + '">' + esc(j.no) + ((j.name || j.loc) ? ' · ' + esc(j.name || j.loc) : '') + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></div>' +
+    '<div class="f"><label class="t">공사</label><input type="hidden" id="rjob" value="">' + jobField('rp', false, '공사를 선택하세요') + '</div>' +
     '<div class="f"><label class="t">작업일</label><input type="date" id="rd" value="' + D.today + '"></div>' +
     '<div class="f"><label class="t">작업자</label>' + (me ? '<span class="mechip">' + esc(me) + '</span><div class="lead" style="margin-top:6px">오른쪽 위에서 선택한 이름으로 저장돼요.</div>' : '<div class="err">오른쪽 위에서 내 이름을 먼저 선택하세요.</div>') + '</div>' +
     '<div class="f"><label class="t">물량 (m)</label><input type="number" id="rq" inputmode="decimal" placeholder="예) 35"></div>' +
