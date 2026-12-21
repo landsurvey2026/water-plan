@@ -108,7 +108,7 @@ form input[type=text],form input[type=date],form input[type=number],form select,
 .seg button.on{background:var(--sf);color:var(--tx);box-shadow:0 1px 2px rgba(0,0,0,.1)}
 .srch{width:100%;font-size:15px;padding:11px 12px 11px 36px;border:1px solid var(--ln);border-radius:10px;background:var(--sf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%236b7685' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 11px center}
 .jl{margin-top:4px}
-.jl .gh{font-size:12px;font-weight:800;color:var(--mu);margin:14px 2px 6px}
+.jl .gh,.ddl .gh{font-size:12px;font-weight:800;color:var(--mu);margin:14px 2px 6px}
 .ji{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--ln);border-radius:10px;margin-bottom:6px;background:var(--sf)}
 .ji.sel{border-color:var(--pr);background:#eef3fb}
 .ji .tx{flex:1;min-width:0}.ji .tx b{font-size:15px}.ji .tx div{font-size:12px;color:var(--mu);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -357,7 +357,8 @@ function togDD(id){
   var L = $(id + 'L'); if (L.className.indexOf('hide') < 0) { L.className = 'ddl hide'; return; }
   closeDD(id + 'L');
   var o = DDS[id], cur = $(id).value, h = o.cfg.free ? '<div class="ddi free" onclick="ddFree(\'' + id + '\')">✏️ 직접 입력</div>' : '';
-  o.opts.forEach(function(x, i){ h += '<div class="ddi' + (x === cur ? ' sel' : '') + '" onclick="ddPick(\'' + id + '\',' + i + ')">' + esc(x) + '</div>'; });
+  o.opts.forEach(function(x, i){ if (o.cfg.groups) { if (i === 0 && o.cfg.split > 0) h += '<div class="gh">' + esc(o.cfg.groups[0]) + '</div>'; if (i === o.cfg.split && i > 0) h += '<div class="gh">' + esc(o.cfg.groups[1]) + '</div>'; }
+    h += '<div class="ddi' + (x === cur ? ' sel' : '') + '" onclick="ddPick(\'' + id + '\',' + i + ')">' + esc(x) + '</div>'; });
   if (!o.opts.length && !o.cfg.free) h += '<div class="empty">목록이 비어 있어요</div>';
   L.innerHTML = h; L.className = 'ddl';
 }
@@ -376,9 +377,9 @@ function renderSch(){
   return '<form onsubmit="return false">' + (x ? '<div class="sum" style="margin-bottom:14px"><div><small>일정 수정</small><div style="font-weight:800">' + dlabel(x.d) + ' · ' + esc(x.o) + ' ' + esc(x.no) + ' · ' + shL(x.sh) + '</div></div></div>' : '<div class="lead">새 공사가 생겼거나, 담당 공사 일정·작업자가 정해지면 알려주세요.</div>') +
     '<div class="f"><label class="t">구분</label>' + dd('type', ['공사 일정'].concat(D.etcTypes), { on: updSch }) + '</div>' +
     '<div id="jobbox"><div class="f"><label class="t">공사</label>' + jobField('jp', !x, '공사를 선택하세요') + '</div>' +
-    '<div id="newbox" class="box hide"><div class="f"><label class="t">사업소</label>' + dd('nOff', D.offices) + '</div>' +
+    '<div id="newbox" class="box hide"><div class="f"><label class="t">사업소</label>' + dd('nOff', D.offices, { on: setBossOff }) + '</div>' +
     '<div class="f"><label class="t">지시번호</label><input type="text" id="nNo"></div><div class="f"><label class="t">공사명</label><input type="text" id="nName" placeholder="예) 천호동 상수도관 교체공사"></div><div class="f"><label class="t">공사 위치</label><input type="text" id="nLoc" placeholder="예) 강동구 천호동 123"></div>' +
-    '<div class="f"><label class="t">소장</label>' + dd('nBoss', (D.bosses || []).map(function(b){ return b.name; }), { free: true, ph: '소장을 선택하세요', freePh: '소장 이름', on: bossTel }) + '</div>' +
+    '<div class="f"><label class="t">소장</label>' + dd('nBoss', [], { free: true, ph: '소장을 선택하세요', freePh: '소장 이름', on: bossTel }) + '</div>' +
     '<div class="f"><label class="t">소장 전화번호</label><input type="text" id="nTel" inputmode="tel"></div></div></div>' +
     '<div class="f"><label class="t">작업일</label><input type="date" id="d1" value="' + (x ? x.d : D.today) + '"></div>' +
     '<div class="f"><label class="t">마지막 작업일 (여러 날이면)</label><input type="date" id="d2"></div>' +
@@ -389,7 +390,11 @@ function renderSch(){
 }
 function updSch(){ var t = $('type'); if (!t) return; var isJob = t.value === '공사 일정';
   $('jobbox').className = isJob ? '' : 'hide'; $('shbox').className = isJob ? 'f' : 'hide'; $('newbox').className = isJob && pick.isNew ? 'box' : 'box hide'; }
-function bindSch(){ updSch(); }
+function bindSch(){ updSch(); setBossOff($('nOff') ? $('nOff').value : D.offices[0]); }
+/* 소장 목록: 고른 사업소 소장 먼저, 그 다음 다른 사업소 소장 */
+function setBossOff(o){ var bs = D.bosses || [], mine = [], rest = [];
+  bs.forEach(function(b){ ((b.o || []).indexOf(o) >= 0 ? mine : rest).push(b.name); });
+  var c = DDS.nBoss; if (!c) return; c.opts = mine.concat(rest); c.cfg.split = mine.length; c.cfg.groups = [o + ' 소장', '다른 사업소 소장']; }
 function bossTel(v){ var b = (D.bosses || []).filter(function(b){ return b.name === v; })[0]; if (b && b.tel) $('nTel').value = b.tel; }
 function ferr(t){ $('ferr').textContent = t; return false; }
 function saveSch(){
