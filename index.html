@@ -124,10 +124,19 @@ form input[type=text],form input[type=date],form input[type=number],form select,
 .pill.warn{color:#fff;background:#e8590c;border-color:#e8590c}
 .clw{margin-top:6px;font-size:12.5px;color:#c92a2a;background:#fff5f5;border-radius:8px;padding:6px 8px;line-height:1.45}
 .card.todo{border-left:4px solid #e8590c}
+header .ttl .ur{display:flex;align-items:center;gap:6px;opacity:1;font-size:inherit}
+.rf{border:0;background:rgba(255,255,255,.14);color:#fff;width:24px;height:24px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.rf svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.rf.spin svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#ptr{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:var(--pr);color:#fff;transition:height .15s}
+#ptr span{font-size:20px;padding-bottom:10px;opacity:.6;transition:transform .2s}
+#ptr.go span{opacity:1;transform:rotate(180deg)}
+html,body{overscroll-behavior-y:contain}
 </style></head><body>
 <div id="splash"><div class="logo"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z"/><path d="M9 14.5a3 3 0 0 0 3 3"/></svg></div>
 <h1>서울시 상수도 작업배치</h1><p>국토측량사업부</p><div class="bar"><i></i></div></div>
-<header><div class="ttl"><b>서울시 상수도 작업배치</b><span id="upd"></span></div><button class="hbtn" onclick="go('search')" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button><div class="who"><select id="who"><option value="">이름 선택</option></select></div></header>
+<div id="ptr"><span>↻</span></div><header><div class="ttl"><b>서울시 상수도 작업배치</b><span class="ur"><span id="upd"></span><button class="rf" id="rfb" onclick="refresh()" aria-label="새로고침"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></span></div><button class="hbtn" onclick="go('search')" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button><div class="who"><select id="who"><option value="">이름 선택</option></select></div></header>
 <div id="sync">저장 중…</div>
 <main id="main"></main>
 <nav class="tb">
@@ -162,6 +171,20 @@ function call(fn, arg){
     } else no('연결 주소 없음');
   });
 }
+/* 새로고침: ↻ 버튼 또는 화면을 위에서 아래로 당기기 */
+var refreshing = false;
+function refresh(){
+  if (refreshing) return; refreshing = true; $('rfb').className = 'rf spin'; syncOn();
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ if (r) r.update(); });
+  call('webData', D.days[0] === shift(D.today, -1) ? '' : D.days[0]).then(function(r){ setD(r); calData = null; done(); if (view !== 'sch' && view !== 'res') render(); toast('최신 내용으로 바꿨어요'); },
+    function(e){ done(); toast('불러오지 못했어요: ' + e); });
+  function done(){ refreshing = false; syncOff(); $('rfb').className = 'rf'; ptr(0); }
+}
+var pY = null, pD = 0;
+function ptr(d){ var el = $('ptr'); if (!el) return; el.style.height = d + 'px'; el.className = d >= 64 ? 'go' : ''; }
+document.addEventListener('touchstart', function(e){ pY = (window.scrollY <= 0 && $('modal').className.indexOf('hide') >= 0 && !refreshing) ? e.touches[0].clientY : null; pD = 0; }, { passive: true });
+document.addEventListener('touchmove', function(e){ if (pY === null) return; pD = Math.max(0, Math.min(110, (e.touches[0].clientY - pY) * 0.5)); if (window.scrollY > 0) { pD = 0; pY = null; } ptr(pD); }, { passive: true });
+document.addEventListener('touchend', function(){ if (pY === null) return; pY = null; if (pD >= 64) { ptr(48); refresh(); } else ptr(0); });
 function syncOn(){ pending++; $('sync').className = 'on'; }
 function syncOff(){ pending = Math.max(0, pending - 1); if (!pending) $('sync').className = ''; }
 function setD(r){ D = r; ls('plan', r); $('upd').textContent = r.updated + ' 기준'; }
