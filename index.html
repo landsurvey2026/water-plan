@@ -228,11 +228,9 @@ function markClash(src){
     x._cl = c; });
 }
 function render(){ CARDS = []; markClash(D); if (calData) markClash(calData); var h = view === 'list' ? renderList() : view === 'cal' ? renderCal() : view === 'sch' ? renderSch() : view === 'search' ? renderSearch() : renderRes();
-  $('main').innerHTML = h; if (view === 'sch') bindSch(); if (view === 'search') bindSearch(); }
+  $('main').innerHTML = h; if (view === 'sch') bindSch(); if (view === 'search') bindSearch(); if (view === 'res') bindRes(); }
 var PEND = [];
-function goRes(i){ var x = PEND[i]; go('res');
-  var j = D.jobs.filter(function(j){ return j.o === x.o && j.no === x.no; })[0];
-  setPick('rp', { label: j ? j.label : x.o + ' · ' + x.no, o: x.o, no: x.no, isNew: false }); $('rd').value = x.d; }
+function goRes(i){ var x = PEND[i]; go('res'); $('rd').value = x.d; loadMy(x.o, x.no); }
 function renderList(){
   var h = ''; PEND = [];
   if (!me) h += '<div class="intro"><b>오른쪽 위에서 내 이름을 선택하세요.</b><br>내가 가야 할 현장만 맨 위에 모아 보여주고, 전체 배치에서도 내 일정이 표시돼요.</div>';
@@ -474,14 +472,38 @@ function bindSearch(){ var i = $('sq'); i.focus(); i.setSelectionRange(i.value.l
     stimer = setTimeout(function(){ call('webSearch', q).then(function(r){ r.q = q; sres = r; if (view === 'search' && sq.trim().toLowerCase() === q) { CARDS = []; $('sres').innerHTML = searchHtml(); } }, function(){}); }, 350); }; }
 function renderRes(){
   rpick = { label: '', o: '', no: '', isNew: false };
-  return '<form onsubmit="return false"><div class="lead">작업한 날 공사와 물량을 적어주세요.</div>' +
-    '<div class="f"><label class="t">공사</label><input type="hidden" id="rjob" value="">' + jobField('rp', false, '공사를 선택하세요') + '</div>' +
+  if (!me) return '<div class="intro"><b>오른쪽 위에서 내 이름을 먼저 선택하세요.</b><br>실적은 공사를 본 사람이 입력해요. 이름을 고르면 그날 내가 배치된 공사만 보여드려요.</div>';
+  return '<form onsubmit="return false"><div class="lead">작업한 날을 고르면 그날 내가 배치된 공사만 나와요.</div>' +
     '<div class="f"><label class="t">작업일</label><input type="date" id="rd" value="' + D.today + '"></div>' +
-    '<div class="f"><label class="t">작업자</label>' + (me ? '<span class="mechip">' + esc(me) + '</span><div class="lead" style="margin-top:6px">오른쪽 위에서 선택한 이름으로 저장돼요.</div>' : '<div class="err">오른쪽 위에서 내 이름을 먼저 선택하세요.</div>') + '</div>' +
+    '<div class="f"><label class="t">공사</label><input type="hidden" id="rjob" value=""><div id="rjobs"></div></div>' +
+    '<div class="f"><label class="t">작업자</label><span class="mechip">' + esc(me) + '</span></div>' +
     '<div class="f"><label class="t">물량 (m)</label><input type="number" id="rq" inputmode="decimal" placeholder="예) 35"></div>' +
     '<div class="f"><label class="t">메모</label><textarea id="rm" rows="2"></textarea></div>' +
     '<div id="ferr" class="err"></div><div class="btns"><button class="btn g" onclick="go(\'list\')">취소</button><button class="btn" onclick="saveRes()">저장</button></div></form>';
 }
+var MYJ = [], myReq = 0;
+function bindRes(){ if (!$('rd')) return; $('rd').onchange = function(){ loadMy(); }; loadMy(); }
+/* 그날 내가 배치된 공사: 화면에 있는 5일 안이면 바로, 아니면 서버에서 */
+function loadMy(selO, selNo){
+  var d = $('rd').value, req = ++myReq; rpick = { label: '', o: '', no: '', isNew: false }; $('rjob').value = '';
+  if (!d) { $('rjobs').innerHTML = ''; return; }
+  var inView = D.days.indexOf(d) >= 0;
+  var local = D.sch.concat(D.pending || []).filter(function(x){ return x.d === d && has(x.w); });
+  if (inView || local.length) drawMy(local, selO, selNo);
+  else { $('rjobs').innerHTML = '<div class="empty">불러오는 중…</div>';
+    call('webMyDay', { d: d, name: me }).then(function(r){ if (req === myReq) drawMy(r || [], selO, selNo); }, function(){ if (req === myReq) $('rjobs').innerHTML = '<div class="empty">불러오지 못했어요. 잠시 후 다시 시도하세요.</div>'; }); }
+}
+function drawMy(list, selO, selNo){
+  var seen = {}; MYJ = list.filter(function(x){ var k = x.o + '|' + x.no + '|' + (x.sh || ''); if (seen[k]) return false; seen[k] = 1; return true; });
+  if (!MYJ.length) { $('rjobs').innerHTML = '<div class="empty">이날 내가 배치된 공사가 없어요. 날짜를 확인하세요.</div>'; return; }
+  $('rjobs').innerHTML = '<div class="jl">' + MYJ.map(function(x, i){
+    return '<div class="ji" id="myj' + i + '" onclick="pickMy(' + i + ')"><span class="of ' + ocls(x.o) + '">' + esc(x.o) + '</span><div class="tx"><b>' + esc(x.no) + ' <span class="pill">' + shL(x.sh) + '</span></b><div>' + esc(x.name || x.loc || '') + '</div></div></div>'; }).join('') + '</div>';
+  var k = -1; MYJ.forEach(function(x, i){ if (x.o === selO && x.no === selNo) k = i; });
+  if (k < 0 && MYJ.length === 1) k = 0;
+  if (k >= 0) pickMy(k);
+}
+function pickMy(i){ var x = MYJ[i]; rpick = { label: x.o + ' · ' + x.no, o: x.o, no: x.no, isNew: false }; $('rjob').value = rpick.label;
+  MYJ.forEach(function(_, j){ var el = $('myj' + j); if (el) el.className = 'ji' + (j === i ? ' sel' : ''); }); }
 function saveRes(){
   var o = { job: $('rjob').value, date: $('rd').value, workers: me ? [me] : [], qty: $('rq').value, memo: $('rm').value, by: me, viewStart: D.days[0] };
   if (!o.job) return ferr('공사를 선택하세요.'); if (!o.date) return ferr('작업일을 선택하세요.');
