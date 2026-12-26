@@ -278,10 +278,6 @@ function renderList(){
   h += '<div class="sec"><h2>전체 배치</h2><small>공사를 누르면 수정·취소</small></div>';
   h += '<div class="range"><button class="ib" onclick="move(-5)">‹</button><b>' + dlabel(D.days[0]) + ' ~ ' + dlabel(D.days[D.days.length-1]) + '</b><button class="ib" onclick="move(5)">›</button></div>';
   D.days.forEach(function(d){ h += '<div class="day' + (d === D.today ? ' today' : '') + '">' + dlabel(d) + (d === D.today ? ' · 오늘' : '') + '</div>' + dayBlock(d, D); });
-  if (D.undated && D.undated.length) {
-    h += '<div class="sec"><h2>일정 미정 공사</h2><small>진행 중</small></div>';
-    D.undated.forEach(function(x){ h += '<div class="card ' + ocls(x.o) + (has(x.w) ? ' me' : '') + '"><div class="row"><span class="of ' + ocls(x.o) + '">' + esc(x.o) + '</span><span class="no">' + esc(x.no) + '</span></div>' + (x.name ? '<div class="nm">' + esc(x.name) + '</div>' : '') + '<div class="sub">담당 ' + esc(x.w || '-') + ' · 소장 ' + esc(x.boss || '-') + ' ' + telA(x.tel) + '</div>' + (x.loc ? '<div class="sub">' + mapA(x.loc) + '</div>' : '') + '</div>'; });
-  }
   h += '<div class="sec"><h2>누수대응 당번</h2></div>';
   D.leak.forEach(function(x){ h += '<div class="card' + (x.who === me ? ' me' : '') + '"><div class="leak"><span class="sub" style="margin:0">' + esc(x.s) + ' ~ ' + esc(x.e) + '</span><b>' + esc(x.who) + '</b></div></div>'; });
   if (D.note) h += '<div class="sec"><h2>특이사항</h2></div><div class="card"><div class="w" style="margin:0">' + esc(D.note) + '</div></div>';
