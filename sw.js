@@ -1,6 +1,6 @@
 // 앱 화면: 인터넷이 되면 항상 최신 화면(최대 3초 대기), 안 되면 폰에 저장된 화면.
 // 아이콘 같은 나머지 파일은 저장본을 먼저 쓰고 뒤에서 새로 받음.
-const CACHE = 'water-plan-v10';
+const CACHE = 'water-plan-v11';
 const FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
