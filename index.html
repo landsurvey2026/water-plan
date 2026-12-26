@@ -514,5 +514,11 @@ function saveRes(){
 if (D) boot();
 // 설치 앱: 저장된 화면을 먼저 보여주고 최신 내용으로 갱신
 if (!EMBED) call('webData', '').then(function(r){ var first = !D; setD(r); if (first) boot(); else render(); }, function(e){ if (!D) { $('splash').innerHTML += '<p style="margin-top:20px">연결할 수 없어요. 인터넷을 확인해 주세요.</p>'; } });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) {
+  var hadSW = !!navigator.serviceWorker.controller, reloaded = false;
+  navigator.serviceWorker.register('sw.js').then(function(reg){ reg.update(); });
+  // 새 버전이 설치되면 한 번만 자동으로 새로고침
+  navigator.serviceWorker.addEventListener('controllerchange', function(){ if (hadSW && !reloaded) { reloaded = true; location.reload(); } });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) navigator.serviceWorker.getRegistration().then(function(r){ if (r) r.update(); }); });
+}
 </script></body></html>
