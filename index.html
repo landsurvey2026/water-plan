@@ -133,6 +133,12 @@ header .ttl .ur{display:flex;align-items:center;gap:6px;opacity:1;font-size:inhe
 #ptr span{font-size:20px;padding-bottom:10px;opacity:.6;transition:transform .2s}
 #ptr.go span{opacity:1;transform:rotate(180deg)}
 html,body{overscroll-behavior-y:contain}
+#lock{position:fixed;inset:0;z-index:120;background:linear-gradient(160deg,#0f2a4a 0%,#1c4f86 100%);display:flex;align-items:center;justify-content:center;padding:24px}
+#lock form{width:100%;max-width:340px;text-align:center;color:#fff}
+#lock .logo{font-size:40px;margin-bottom:8px}#lock h2{font-size:19px;margin:0 0 8px}#lock p{font-size:13.5px;opacity:.85;margin:0 0 16px}
+#lock input{width:100%;font-size:18px;padding:13px 14px;border-radius:12px;border:0;margin-bottom:10px;text-align:center;letter-spacing:2px}
+#lock .btn{width:100%;background:#fff;color:var(--pr)}#lock .sm{font-size:12px;opacity:.65;margin-top:14px}
+#lock.hide{display:none}
 </style></head><body>
 <div id="splash"><div class="logo"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z"/><path d="M9 14.5a3 3 0 0 0 3 3"/></svg></div>
 <h1>서울시 상수도 작업배치</h1><p>국토측량사업부</p><div class="bar"><i></i></div></div>
@@ -147,6 +153,8 @@ html,body{overscroll-behavior-y:contain}
 </nav>
 <div id="modal" class="modal hide"><div class="sheet" id="sheet"></div></div>
 <div id="toast" class="toast hide"></div>
+<div id="lock" class="hide"><form onsubmit="return tryLock()"><div class="logo">🔒</div><h2>서울시 상수도 작업배치</h2><p id="lockmsg">부서 공용 비밀번호를 입력하세요.</p>
+<input type="password" id="lockpw" autocomplete="current-password" placeholder="비밀번호"><button class="btn" id="lockbtn" type="submit">확인</button><p class="sm">처음 한 번만 입력하면 이 폰에 저장돼요.</p></form></div>
 <script>
 var EMBED = null;
 var API = /^https?:/.test(window.APP_API || '') ? window.APP_API : '';
@@ -166,10 +174,25 @@ function call(fn, arg){
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){ no(e && e.message ? e.message : String(e)); })[fn](arg);
     } else if (API) {
-      fetch(API, { method: 'POST', body: JSON.stringify({ fn: fn, arg: arg }) }).then(function(r){ return r.json(); })
-        .then(function(j){ j && j.ok ? ok(j.data) : no(j && j.error ? j.error : '서버 오류'); }, function(){ no('네트워크 오류'); });
+      fetch(API, { method: 'POST', body: JSON.stringify({ fn: fn, arg: arg, pw: ls('pw') || '' }) }).then(function(r){ return r.json(); })
+        .then(function(j){ if (j && j.auth) { showLock(j.error); return no('AUTH'); } j && j.ok ? ok(j.data) : no(j && j.error ? j.error : '서버 오류'); }, function(){ no('네트워크 오류'); });
     } else no('연결 주소 없음');
   });
+}
+/* 접속 비밀번호: 처음 한 번만 입력, 폰에 저장 */
+var lockTry = false;
+function showLock(msg){
+  try { localStorage.removeItem('plan'); } catch (e) {}
+  var L = $('lock'); L.className = ''; $('splash').className = 'out';
+  $('lockmsg').textContent = lockTry ? '비밀번호가 맞지 않아요. 다시 입력하세요.' : ls('pw') ? '비밀번호가 바뀌었어요. 새 비밀번호를 입력하세요.' : '부서 공용 비밀번호를 입력하세요.';
+  setTimeout(function(){ $('lockpw').focus(); }, 50);
+}
+function tryLock(){
+  var v = $('lockpw').value.trim(); if (!v) return false;
+  ls('pw', v); lockTry = true; $('lockbtn').disabled = true; $('lockmsg').textContent = '확인 중…';
+  call('webData', '').then(function(r){ lockTry = false; $('lockbtn').disabled = false; $('lock').className = 'hide'; $('lockpw').value = ''; var first = !D; setD(r); if (first) boot(); else render(); },
+    function(e){ lockTry = false; $('lockbtn').disabled = false; if (e !== 'AUTH') $('lockmsg').textContent = '연결할 수 없어요: ' + e; });
+  return false;
 }
 /* 새로고침: ↻ 버튼 또는 화면을 위에서 아래로 당기기 */
 var refreshing = false;
@@ -177,7 +200,7 @@ function refresh(){
   if (refreshing) return; refreshing = true; $('rfb').className = 'rf spin'; syncOn();
   if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ if (r) r.update(); });
   call('webData', D.days[0] === shift(D.today, -1) ? '' : D.days[0]).then(function(r){ setD(r); calData = null; done(); if (view !== 'sch' && view !== 'res') render(); toast('최신 내용으로 바꿨어요'); },
-    function(e){ done(); toast('불러오지 못했어요: ' + e); });
+    function(e){ done(); if (e !== 'AUTH') toast('불러오지 못했어요: ' + e); });
   function done(){ refreshing = false; syncOff(); $('rfb').className = 'rf'; ptr(0); }
 }
 var pY = null, pD = 0;
@@ -532,7 +555,7 @@ function saveRes(){
 }
 if (D) boot();
 // 설치 앱: 저장된 화면을 먼저 보여주고 최신 내용으로 갱신
-if (!EMBED) call('webData', '').then(function(r){ var first = !D; setD(r); if (first) boot(); else render(); }, function(e){ if (!D) { $('splash').innerHTML += '<p style="margin-top:20px">연결할 수 없어요. 인터넷을 확인해 주세요.</p>'; } });
+if (!EMBED) call('webData', '').then(function(r){ var first = !D; setD(r); if (first) boot(); else render(); }, function(e){ if (e !== 'AUTH' && !D) { $('splash').innerHTML += '<p style="margin-top:20px">연결할 수 없어요. 인터넷을 확인해 주세요.</p>'; } });
 if ('serviceWorker' in navigator) {
   var hadSW = !!navigator.serviceWorker.controller, reloaded = false;
   navigator.serviceWorker.register('sw.js').then(function(reg){ reg.update(); });
